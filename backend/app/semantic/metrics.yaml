@@ -1,0 +1,128 @@
+# Governed Semantic KPI Layer (inspired by enterprise metric stores)
+# Indexed into Qdrant alongside table schemas and verified SQL examples so the
+# agent retrieves exact business definitions instead of guessing formulas.
+
+version: "1.0"
+domain: "ecommerce_analytics"
+
+metrics:
+  - id: total_revenue
+    name: "Total Revenue"
+    description: "Gross value of all non-cancelled, non-refunded customer orders."
+    tables: ["orders"]
+    sql_expression: "SUM(orders.total_amount)"
+    default_filter: "orders.status NOT IN ('cancelled', 'refunded')"
+    synonyms: ["sales", "gross revenue", "earnings", "turnover", "income"]
+
+  - id: net_revenue
+    name: "Net Revenue"
+    description: "Completed order revenue excluding pending, cancelled, and refunded orders."
+    tables: ["orders"]
+    sql_expression: "SUM(CASE WHEN orders.status = 'completed' THEN orders.total_amount ELSE 0 END)"
+    default_filter: "orders.status = 'completed'"
+    synonyms: ["realized revenue", "completed sales", "net sales"]
+
+  - id: gross_profit
+    name: "Gross Profit"
+    description: "Total line-item sales minus product cost across order items."
+    tables: ["order_items", "products"]
+    sql_expression: "SUM((order_items.unit_price - products.cost) * order_items.quantity)"
+    default_filter: ""
+    synonyms: ["profit", "gross margin dollars", "margin amount"]
+
+  - id: gross_margin_pct
+    name: "Gross Margin (%)"
+    description: "Gross profit expressed as a percentage of line-item revenue."
+    tables: ["order_items", "products"]
+    sql_expression: "ROUND(100.0 * SUM((order_items.unit_price - products.cost) * order_items.quantity) / NULLIF(SUM(order_items.unit_price * order_items.quantity), 0), 2)"
+    default_filter: ""
+    synonyms: ["profit margin", "margin percent", "margin rate"]
+
+  - id: average_order_value
+    name: "Average Order Value (AOV)"
+    description: "Mean order amount across all non-cancelled orders."
+    tables: ["orders"]
+    sql_expression: "ROUND(AVG(orders.total_amount), 2)"
+    default_filter: "orders.status != 'cancelled'"
+    synonyms: ["aov", "avg order", "basket size", "average spend per order"]
+
+  - id: cancellation_rate
+    name: "Order Cancellation Rate (%)"
+    description: "Percentage of total orders whose status is cancelled."
+    tables: ["orders"]
+    sql_expression: "ROUND(100.0 * COUNT(*) FILTER (WHERE orders.status = 'cancelled') / NULLIF(COUNT(*), 0), 2)"
+    default_filter: ""
+    synonyms: ["cancel rate", "cancelled orders percentage", "churned orders"]
+
+  - id: repeat_customer_rate
+    name: "Repeat Customer Rate (%)"
+    description: "Percentage of ordering customers who have placed 2 or more orders."
+    tables: ["orders"]
+    sql_expression: "ROUND(100.0 * COUNT(*) FILTER (WHERE order_cnt >= 2) / NULLIF(COUNT(*), 0), 2)"
+    default_filter: ""
+    synonyms: ["retention", "returning customers", "loyalty rate"]
+
+  - id: payment_failure_rate
+    name: "Payment Failure Rate (%)"
+    description: "Percentage of payment attempts that ended in failed status."
+    tables: ["payments"]
+    sql_expression: "ROUND(100.0 * COUNT(*) FILTER (WHERE payments.payment_status = 'failed') / NULLIF(COUNT(*), 0), 2)"
+    default_filter: ""
+    synonyms: ["failed payments", "decline rate", "payment error rate"]
+
+  - id: customer_lifetime_value
+    name: "Customer Lifetime Value (LTV)"
+    description: "Cumulative non-cancelled spend per customer across all orders."
+    tables: ["customers", "orders"]
+    sql_expression: "SUM(orders.total_amount)"
+    default_filter: "orders.status NOT IN ('cancelled', 'refunded')"
+    synonyms: ["ltv", "clv", "customer spend", "top customers by spending"]
+
+  - id: units_sold
+    name: "Total Units Sold"
+    description: "Total quantity of product units sold across order line items."
+    tables: ["order_items", "products"]
+    sql_expression: "SUM(order_items.quantity)"
+    default_filter: ""
+    synonyms: ["quantity sold", "volume", "items sold"]
+
+examples:
+  - question: "What are the top 5 products by revenue?"
+    tables: ["products", "order_items"]
+    sql: |
+      SELECT p.product_name, SUM(oi.quantity * oi.unit_price) AS revenue
+      FROM order_items oi
+      JOIN products p ON oi.product_id = p.product_id
+      GROUP BY p.product_name
+      ORDER BY revenue DESC
+      LIMIT 5;
+
+  - question: "Show monthly revenue trend for 2025"
+    tables: ["orders"]
+    sql: |
+      SELECT DATE_TRUNC('month', order_date)::date AS month,
+             ROUND(SUM(total_amount), 2) AS revenue
+      FROM orders
+      WHERE order_date >= '2025-01-01' AND order_date < '2026-01-01'
+        AND status NOT IN ('cancelled', 'refunded')
+      GROUP BY month
+      ORDER BY month ASC;
+
+  - question: "Which category generated the highest gross profit?"
+    tables: ["products", "order_items"]
+    sql: |
+      SELECT p.category,
+             ROUND(SUM((oi.unit_price - p.cost) * oi.quantity), 2) AS gross_profit
+      FROM order_items oi
+      JOIN products p ON oi.product_id = p.product_id
+      GROUP BY p.category
+      ORDER BY gross_profit DESC;
+
+  - question: "What is the payment failure rate by payment method?"
+    tables: ["payments"]
+    sql: |
+      SELECT payment_method,
+             ROUND(100.0 * SUM(CASE WHEN payment_status = 'failed' THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 2) AS failure_rate_pct
+      FROM payments
+      GROUP BY payment_method
+      ORDER BY failure_rate_pct DESC;
