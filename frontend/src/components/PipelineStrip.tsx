@@ -5,25 +5,26 @@ import {
   BarChart3,
   CheckCircle2,
   Code2,
+  Compass,
   Database,
+  FileText,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Wrench,
 } from "lucide-react";
 import type { NodeTrace } from "@/lib/types";
 
 const CANONICAL_NODES = [
-  { id: "query_planner", label: "Planner", sub: "Router + Qdrant + PydanticAI", icon: Sparkles },
-  { id: "sql_generator", label: "SQL Gen", sub: "Schema + KPI RAG", icon: Code2 },
-  { id: "sql_validator", label: "AST Guard", sub: "sqlglot Read-Only", icon: ShieldCheck },
-  { id: "sql_executor", label: "Executor", sub: "PG / SQLite Runner", icon: Database },
-  { id: "error_analyzer", label: "Diagnoser", sub: "PydanticAI Taxonomy", icon: Activity },
-  { id: "sql_corrector", label: "Corrector", sub: "Targeted SQL Repair", icon: Wrench },
-  { id: "data_analyzer", label: "Insights", sub: "Metric Synthesis", icon: Sparkles },
-  { id: "visualizer", label: "Chart Spec", sub: "Auto Visualization", icon: BarChart3 },
-  { id: "response_builder", label: "Assembler", sub: "Audit + Answer", icon: CheckCircle2 },
+  { id: "query_planner", label: "Planner", sub: "Router, Qdrant & structured plan", icon: Compass },
+  { id: "sql_generator", label: "SQL Gen", sub: "Schema & KPI prompt generation", icon: Code2 },
+  { id: "sql_validator", label: "AST Guard", sub: "sqlglot read-only verification", icon: ShieldCheck },
+  { id: "sql_executor", label: "Executor", sub: "Read-only query execution", icon: Database },
+  { id: "error_analyzer", label: "Diagnoser", sub: "Failure classification", icon: Activity },
+  { id: "sql_corrector", label: "Corrector", sub: "Targeted SQL rewrite", icon: Wrench },
+  { id: "data_analyzer", label: "Insights", sub: "Result summary", icon: FileText },
+  { id: "visualizer", label: "Chart Spec", sub: "Chart selection", icon: BarChart3 },
+  { id: "response_builder", label: "Assembler", sub: "Audit log & response", icon: CheckCircle2 },
 ] as const;
 
 interface Props {
@@ -42,93 +43,116 @@ export function PipelineStrip({ traces, isStreaming, activeNodeId }: Props) {
   }
 
   return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            LangGraph 9-Node Execution Pipeline
-          </span>
+    <section className="rounded-lg border border-line bg-surface">
+      <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-xs font-medium text-ink">Execution trace</h2>
           {isStreaming && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-400">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-400" />
-              streaming SSE
+            <span className="inline-flex items-center gap-1.5 rounded border border-tealbrand/25 bg-teal-50 px-1.5 py-0.5 text-[11px] font-medium text-tealbrand">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-tealbrand" />
+              Running
             </span>
           )}
         </div>
-        <span className="font-mono text-[11px] text-slate-500">
-          {traces.length} event{traces.length === 1 ? "" : "s"}
+        <span className="tabular-nums font-mono text-[11px] text-ink-muted">
+          {traces.length} {traces.length === 1 ? "step" : "steps"}
         </span>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 md:grid-cols-9">
-        {CANONICAL_NODES.map((node) => {
-          const trace = latestByNode.get(node.id);
-          const visits = countByNode.get(node.id) || 0;
-          const isActive = isStreaming && activeNodeId === node.id;
-          const status = trace?.status;
-          const Icon = status === "blocked" ? ShieldAlert : status === "retried" ? RefreshCw : node.icon;
+      <div className="overflow-x-auto px-3 py-3">
+        <div className="grid min-w-[740px] grid-cols-9 gap-1.5">
+          {CANONICAL_NODES.map((node) => {
+            const trace = latestByNode.get(node.id);
+            const visits = countByNode.get(node.id) || 0;
+            const isActive = isStreaming && activeNodeId === node.id;
+            const status = trace?.status;
+            const Icon =
+              status === "blocked"
+                ? ShieldAlert
+                : status === "retried"
+                ? RefreshCw
+                : node.icon;
 
-          let tone = "border-border/80 bg-panel/50 text-slate-500";
-          if (isActive) {
-            tone = "border-sky-400/70 bg-sky-500/10 text-sky-300 shadow-[0_0_0_1px_rgba(56,189,248,0.2)]";
-          } else if (status === "ok") {
-            tone = "border-emerald-500/40 bg-emerald-500/10 text-emerald-300";
-          } else if (status === "retried") {
-            tone = "border-amber-500/50 bg-amber-500/10 text-amber-300";
-          } else if (status === "blocked") {
-            tone = "border-rose-500/50 bg-rose-500/10 text-rose-300";
-          } else if (status === "skipped") {
-            tone = "border-slate-600/60 bg-slate-800/40 text-slate-400";
-          }
+            let cardTone = "border-line bg-panel/60 text-ink-muted";
+            let dotTone = "bg-stone-300";
+            let iconTone = "text-ink-muted";
 
-          return (
-            <div
-              key={node.id}
-              title={trace ? `${node.label}: ${trace.detail}` : node.sub}
-              className={`relative rounded-lg border px-2 py-2.5 transition-all ${tone}`}
-            >
-              {visits > 1 && (
-                <span className="absolute -right-1 -top-1 rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-slate-950">
-                  ×{visits}
-                </span>
-              )}
-              <div className="flex items-center gap-1.5">
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate text-[11px] font-semibold">{node.label}</span>
+            if (isActive) {
+              cardTone = "border-ink bg-white text-ink shadow-sm";
+              dotTone = "bg-ink animate-pulse";
+              iconTone = "text-ink";
+            } else if (status === "ok") {
+              cardTone = "border-emerald-200 bg-emerald-50/70 text-emerald-900";
+              dotTone = "bg-emerald-600";
+              iconTone = "text-emerald-700";
+            } else if (status === "retried") {
+              cardTone = "border-amber-200 bg-amber-50/80 text-amber-900";
+              dotTone = "bg-amber-600";
+              iconTone = "text-amber-700";
+            } else if (status === "blocked") {
+              cardTone = "border-red-200 bg-red-50/80 text-red-900";
+              dotTone = "bg-red-600";
+              iconTone = "text-red-700";
+            } else if (status === "skipped") {
+              cardTone = "border-line bg-stone-100/80 text-ink-muted";
+              dotTone = "bg-stone-400";
+              iconTone = "text-stone-500";
+            }
+
+            return (
+              <div
+                key={node.id}
+                title={trace ? `${node.label}: ${trace.detail}` : node.sub}
+                className={`relative rounded-md border px-2 py-2 transition-colors ${cardTone}`}
+              >
+                {visits > 1 && (
+                  <span className="tabular-nums absolute -right-1.5 -top-1.5 rounded bg-amber-600 px-1 py-px font-mono text-[9px] font-semibold leading-none text-white">
+                    x{visits}
+                  </span>
+                )}
+                <div className="flex items-center justify-between gap-1">
+                  <Icon className={`h-3.5 w-3.5 shrink-0 ${iconTone}`} />
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotTone}`} />
+                </div>
+                <div className="mt-1.5 truncate text-[11px] font-medium leading-tight">
+                  {node.label}
+                </div>
+                <div className="tabular-nums mt-0.5 truncate font-mono text-[10px] opacity-70">
+                  {trace ? `${trace.duration_ms.toFixed(0)} ms` : "—"}
+                </div>
               </div>
-              <div className="mt-1 truncate font-mono text-[10px] opacity-80">
-                {trace ? `${trace.duration_ms.toFixed(0)} ms` : "idle"}
-              </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
 
       {traces.length > 0 && (
-        <div className="mt-3 max-h-28 overflow-y-auto rounded-lg border border-border/60 bg-canvas/70 px-3 py-2 font-mono text-[11px] text-slate-400">
-          {traces.map((t, idx) => (
-            <div key={`${t.node}-${idx}`} className="flex items-start gap-2 py-0.5">
-              <span className="w-12 shrink-0 text-right text-slate-500">
-                {t.duration_ms.toFixed(0)}ms
-              </span>
-              <span
-                className={
-                  t.status === "blocked"
-                    ? "text-rose-400"
-                    : t.status === "retried"
-                    ? "text-amber-400"
-                    : t.status === "ok"
-                    ? "text-emerald-400"
-                    : "text-slate-400"
-                }
-              >
-                [{t.node}]
-              </span>
-              <span className="truncate text-slate-300">{t.detail}</span>
-            </div>
-          ))}
+        <div className="border-t border-line bg-code-bg px-4 py-2.5">
+          <div className="max-h-32 space-y-1 overflow-y-auto font-mono text-[11px]">
+            {traces.map((t, idx) => (
+              <div key={`${t.node}-${idx}`} className="flex items-baseline gap-2.5">
+                <span className="tabular-nums w-14 shrink-0 text-right text-zinc-500">
+                  {t.duration_ms.toFixed(0)} ms
+                </span>
+                <span
+                  className={`shrink-0 ${
+                    t.status === "blocked"
+                      ? "text-red-400"
+                      : t.status === "retried"
+                      ? "text-amber-300"
+                      : t.status === "ok"
+                      ? "text-emerald-400"
+                      : "text-zinc-400"
+                  }`}
+                >
+                  {t.node}
+                </span>
+                <span className="truncate text-zinc-300">{t.detail}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

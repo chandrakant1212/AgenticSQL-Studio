@@ -47,9 +47,18 @@ def sql_generator_node(state: dict[str, Any]) -> dict[str, Any]:
         lines = [f"{msg.get('role', 'user')}: {msg.get('content', '')}" for msg in recent]
         conversation_context = "Recent conversation:\n" + "\n".join(lines)
 
+    from app.database.session_db import get_session_db_manager
+
+    session_id = state.get("session_id", "default")
+    session_engine = get_session_db_manager().get_engine(session_id)
+    dialect = "SQLite" if (session_engine is not None and session_engine.dialect.name == "sqlite") else "PostgreSQL"
+
     llm = get_default_llm()
     system_msg = SystemMessage(
-        content=SQL_GENERATOR_SYSTEM.format(schema_context=combined_context)
+        content=SQL_GENERATOR_SYSTEM.format(
+            schema_context=combined_context,
+            dialect=dialect,
+        )
     )
     human_msg = HumanMessage(
         content=SQL_GENERATOR_HUMAN.format(

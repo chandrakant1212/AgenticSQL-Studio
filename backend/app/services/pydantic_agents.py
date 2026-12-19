@@ -11,8 +11,10 @@ unit tests mock LangChain directly.
 
 from __future__ import annotations
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import logging
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -87,21 +89,65 @@ class ErrorDiagnosisOutput(BaseModel):
     confidence: float = Field(default=0.8, ge=0.0, le=1.0)
 
 
-def _resolve_model_string() -> str | None:
-    """Map configured provider/model to PydanticAI's provider:model format."""
+def _resolve_model() -> Any | None:
+    """
+    Build a PydanticAI Model instance using settings.LLM_API_KEY directly so
+    providers work even when provider-specific env vars (e.g. GROQ_API_KEY)
+    are not duplicated alongside LLM_API_KEY.
+    """
     settings = get_settings()
     if not settings.LLM_API_KEY:
         return None
+
+    provider = settings.LLM_PROVIDER
+    model_name = settings.LLM_MODEL
+    api_key = settings.LLM_API_KEY
+
+    try:
+        if provider == "groq":
+            from pydantic_ai.models.groq import GroqModel
+            from pydantic_ai.providers.groq import GroqProvider
+
+            return GroqModel(model_name, provider=GroqProvider(api_key=api_key))
+        if provider == "openai":
+            from pydantic_ai.models.openai import OpenAIChatModel
+            from pydantic_ai.providers.openai import OpenAIProvider
+
+            kwargs: dict[str, object] = {"api_key": api_key}
+            if settings.LLM_BASE_URL:
+                kwargs["base_url"] = settings.LLM_BASE_URL
+            return OpenAIChatModel(model_name, provider=OpenAIProvider(**kwargs))
+        if provider == "anthropic":
+            from pydantic_ai.models.anthropic import AnthropicModel
+            from pydantic_ai.providers.anthropic import AnthropicProvider
+
+            return AnthropicModel(model_name, provider=AnthropicProvider(api_key=api_key))
+        if provider == "google_genai":
+            from pydantic_ai.models.google import GoogleModel
+            from pydantic_ai.providers.google import GoogleProvider
+
+            return GoogleModel(model_name, provider=GoogleProvider(api_key=api_key))
+    except Exception as e:
+        logger.debug("Falling back to string model spec for %s: %s", provider, e)
+
     provider_map = {
         "openai": "openai",
         "google_genai": "google-gla",
         "anthropic": "anthropic",
         "groq": "groq",
     }
-    prefix = provider_map.get(settings.LLM_PROVIDER)
-    if not prefix:
-        return None
-    return f"{prefix}:{settings.LLM_MODEL}"
+    prefix = provider_map.get(provider)
+    return f"{prefix}:{model_name}" if prefix else None
+
+
+def _run_agent_sync(agent: Any, user_prompt: str) -> Any:
+    """Run a PydanticAI agent safely even inside an active asyncio event loop."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return agent.run_sync(user_prompt)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(agent.run_sync, user_prompt).result()
 
 
 def plan_query_structured(
@@ -117,17 +163,17 @@ def plan_query_structured(
     if not settings.USE_PYDANTIC_AI or not HAS_PYDANTIC_AI or PydanticAIAgent is None:
         return None
 
-    model_str = _resolve_model_string()
-    if not model_str:
+    model = _resolve_model()
+    if not model:
         return None
 
     try:
         agent = PydanticAIAgent(
-            model_str,
+            model,
             output_type=QueryPlanOutput,
             system_prompt=system_prompt,
         )
-        result = agent.run_sync(user_prompt)
+        result = _run_agent_sync(agent, user_prompt)
         return result.output
     except Exception as e:
         logger.debug("PydanticAI query planner unavailable/failed (%s); falling back to LangChain", e)
@@ -146,17 +192,17 @@ def diagnose_error_structured(
     if not settings.USE_PYDANTIC_AI or not HAS_PYDANTIC_AI or PydanticAIAgent is None:
         return None
 
-    model_str = _resolve_model_string()
-    if not model_str:
+    model = _resolve_model()
+    if not model:
         return None
 
     try:
         agent = PydanticAIAgent(
-            model_str,
+            model,
             output_type=ErrorDiagnosisOutput,
             system_prompt=system_prompt,
         )
-        result = agent.run_sync(user_prompt)
+        result = _run_agent_sync(agent, user_prompt)
         return result.output
     except Exception as e:
         logger.debug("PydanticAI error analyzer unavailable/failed (%s); falling back to LangChain", e)

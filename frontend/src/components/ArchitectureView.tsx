@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, CheckCircle2, Cpu, Database, ShieldCheck, Layers } from "lucide-react";
+import { ArrowRight, Cpu, Database, Layers, ShieldCheck } from "lucide-react";
 import type { GraphTopology, HealthStatus } from "@/lib/types";
 
 interface Props {
@@ -8,90 +8,93 @@ interface Props {
   topology: GraphTopology | null;
 }
 
-const KIND_STYLE: Record<string, string> = {
-  reasoning: "border-sky-500/40 bg-sky-500/10 text-sky-200",
-  generation: "border-indigo-500/40 bg-indigo-500/10 text-indigo-200",
-  guardrail: "border-rose-500/40 bg-rose-500/10 text-rose-200",
-  execution: "border-emerald-500/40 bg-emerald-500/10 text-emerald-200",
-  recovery: "border-amber-500/40 bg-amber-500/10 text-amber-200",
-  analysis: "border-teal-500/40 bg-teal-500/10 text-teal-200",
-  output: "border-slate-500/40 bg-slate-500/10 text-slate-200",
+const KIND_DOT: Record<string, string> = {
+  reasoning: "bg-zinc-900",
+  generation: "bg-teal-700",
+  guardrail: "bg-red-600",
+  execution: "bg-emerald-600",
+  recovery: "bg-amber-600",
+  analysis: "bg-stone-500",
+  output: "bg-zinc-400",
 };
 
 export function ArchitectureView({ health, topology }: Props) {
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-        <HealthTile
+      <div className="grid grid-cols-1 overflow-hidden rounded-lg border border-line bg-surface md:grid-cols-4 md:divide-x md:divide-line">
+        <HealthCell
           icon={Database}
           title="PostgreSQL"
           value={health?.database || "offline"}
           ok={health?.database === "healthy"}
         />
-        <HealthTile
+        <HealthCell
           icon={Layers}
-          title="Qdrant Vector DB"
+          title="Vector store"
           value={health?.vector_store?.mode || "unavailable"}
-          sub={`${health?.vector_store?.points_count ?? 0} points indexed`}
+          sub={`${health?.vector_store?.points_count ?? 0} indexed points`}
           ok={Boolean(health?.vector_store?.mode)}
         />
-        <HealthTile
+        <HealthCell
           icon={ShieldCheck}
-          title="AST Guardrail"
+          title="SQL guardrail"
           value={health?.sql_guardrail_engine || "unknown"}
-          sub="Read-only deep walk"
+          sub="AST read-only inspection"
           ok={health?.sql_guardrail_engine === "sqlglot_ast"}
         />
-        <HealthTile
+        <HealthCell
           icon={Cpu}
-          title="PydanticAI"
-          value={health?.pydantic_ai_available ? "active" : "fallback"}
+          title="Structured planner"
+          value={health?.pydantic_ai_available ? "PydanticAI active" : "LangChain fallback"}
           sub={`Audit: ${health?.audit_store || "—"}`}
           ok={Boolean(health?.pydantic_ai_available)}
         />
       </div>
 
-      <div className="rounded-xl border border-border bg-surface p-5">
-        <h3 className="text-sm font-semibold text-slate-100">9-Node Stateful Agent Graph</h3>
-        <p className="mt-1 text-xs text-slate-400">
-          Every query passes through deterministic fast-path intent screening, Qdrant semantic KPI &amp; schema retrieval,
-          PydanticAI typed planning, sqlglot AST verification, and a bounded 3-retry self-correction loop.
+      <section className="rounded-lg border border-line bg-surface p-5">
+        <h2 className="text-sm font-semibold text-ink">Pipeline topology</h2>
+        <p className="mt-1 max-w-2xl text-xs leading-relaxed text-ink-secondary">
+          Queries pass through deterministic intent screening, vector retrieval over table schemas
+          and governed KPIs, typed query planning, AST safety verification, and a bounded
+          three-retry self-correction loop before results are persisted to the audit store.
         </p>
 
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
+        <div className="mt-4 grid gap-2.5 md:grid-cols-3">
           {(topology?.nodes || []).map((n) => (
-            <div
-              key={n.id}
-              className={`rounded-lg border p-3 ${KIND_STYLE[n.kind] || KIND_STYLE.output}`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold">{n.label}</span>
-                <span className="rounded bg-canvas/50 px-1.5 py-0.5 font-mono text-[10px] opacity-80">
+            <div key={n.id} className="rounded-md border border-line bg-panel/40 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`h-2 w-2 rounded-full ${KIND_DOT[n.kind] || KIND_DOT.output}`}
+                  />
+                  <span className="text-xs font-semibold text-ink">{n.label}</span>
+                </div>
+                <span className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
                   {n.kind}
                 </span>
               </div>
-              <div className="mt-1 font-mono text-[11px] opacity-90">{n.id}</div>
-              <div className="mt-1 text-[11px] opacity-80">{n.role}</div>
+              <div className="mt-1.5 font-mono text-[11px] text-ink-secondary">{n.id}</div>
+              <div className="mt-1 text-[11px] leading-snug text-ink-muted">{n.role}</div>
             </div>
           ))}
         </div>
 
         {topology && topology.edges.length > 0 && (
-          <div className="mt-5 border-t border-border pt-4">
-            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Conditional Transitions &amp; Loops
-            </div>
+          <div className="mt-5 border-t border-line pt-4">
+            <h3 className="mb-2.5 text-xs font-medium text-ink">
+              Conditional transitions &amp; retry edges
+            </h3>
             <div className="grid gap-1.5 md:grid-cols-2">
               {topology.edges.map((e, i) => (
                 <div
                   key={i}
-                  className="flex items-center gap-2 rounded-md border border-border/60 bg-canvas/70 px-2.5 py-1.5 font-mono text-[11px]"
+                  className="flex items-center gap-2 rounded-md border border-line bg-canvas px-3 py-1.5 font-mono text-[11px]"
                 >
-                  <span className="text-slate-200">{e.source}</span>
-                  <ArrowRight className="h-3 w-3 text-slate-500" />
-                  <span className="text-sky-300">{e.target}</span>
+                  <span className="text-ink">{e.source}</span>
+                  <ArrowRight className="h-3 w-3 shrink-0 text-ink-muted" />
+                  <span className="text-tealbrand">{e.target}</span>
                   {e.label && (
-                    <span className="ml-auto rounded bg-panel px-1.5 py-0.5 text-[10px] text-slate-400">
+                    <span className="ml-auto rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] text-ink-muted">
                       {e.label}
                     </span>
                   )}
@@ -100,12 +103,12 @@ export function ArchitectureView({ health, topology }: Props) {
             </div>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }
 
-function HealthTile({
+function HealthCell({
   icon: Icon,
   title,
   value,
@@ -119,16 +122,16 @@ function HealthTile({
   ok: boolean;
 }) {
   return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <Icon className="h-4 w-4 text-sky-400" />
+    <div className="border-b border-line px-4 py-3.5 md:border-b-0">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
+          <Icon className="h-3.5 w-3.5" />
           {title}
-        </div>
-        <CheckCircle2 className={`h-4 w-4 ${ok ? "text-emerald-400" : "text-amber-400"}`} />
+        </span>
+        <span className={`h-2 w-2 rounded-full ${ok ? "bg-emerald-600" : "bg-amber-500"}`} />
       </div>
-      <div className="mt-2 font-mono text-sm font-semibold text-slate-100">{value}</div>
-      {sub && <div className="mt-0.5 font-mono text-[10px] text-slate-500">{sub}</div>}
+      <div className="mt-1.5 font-mono text-sm font-semibold text-ink">{value}</div>
+      {sub && <div className="mt-0.5 font-mono text-[10px] text-ink-muted">{sub}</div>}
     </div>
   );
 }

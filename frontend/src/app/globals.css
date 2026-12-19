@@ -3,13 +3,18 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
-  background-color: #090b10;
-  color: #e2e8f0;
+  background-color: #f7f7f5;
+  color: #171717;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+::selection {
+  background-color: #e2e8e4;
+  color: #171717;
 }
 
 ::-webkit-scrollbar {
@@ -18,10 +23,18 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #090b10;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #243044;
+  background: #d0d0ca;
   border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a0;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
