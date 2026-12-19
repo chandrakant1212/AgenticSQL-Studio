@@ -3,7 +3,10 @@
 > **Stateful, Auditable Full-Stack Agentic Text-to-SQL Platform**  
 > Built with **LangGraph**, **PydanticAI**, **Qdrant**, **`sqlglot` AST Guardrails**, **FastAPI (SSE)**, **Next.js 15 / TypeScript**, **PostgreSQL**, and **Docker Compose**.
 
-*Evolution of [AgenticSQL (v1)](https://github.com/chandrakant1212/AgenticSQL) into a production-oriented, polyglot agentic analytics console focused on deterministic routing, governed KPI retrieval, strict read-only safety, live observability, and immutable audit trails.*
+**Live Demo:** [https://agentic-sql-studio.vercel.app/](https://agentic-sql-studio.vercel.app/)  
+*(Hosted on a ₹0 free tier — Vercel + Render + Neon + Groq. If the backend has been idle for 15+ minutes, the first request may take ~30–60 seconds to wake up.)*
+
+*Evolution of [AgenticSQL (v1)](https://github.com/chandrakant1212/AgenticSQL) into a production-oriented, polyglot agentic analytics workbench focused on deterministic routing, governed KPI retrieval, strict read-only safety, live observability, and immutable audit trails.*
 
 ---
 
@@ -56,21 +59,99 @@ flowchart TD
 
 ---
 
+## Project Structure
+
+```text
+AgenticSQL-Studio/
+├── .github/
+│   └── workflows/
+│       └── ci.yml                       # Automated backend tests, eval & frontend checks
+├── backend/
+│   ├── app/
+│   │   ├── agents/
+│   │   │   ├── graph.py                 # 9-node LangGraph workflow + SSE stream_agent()
+│   │   │   ├── state.py                 # Shared AgentState schema & defaults
+│   │   │   ├── nodes/                   # query_planner, sql_generator, sql_validator,
+│   │   │   │                            # sql_executor, error_analyzer, sql_corrector,
+│   │   │   │                            # data_analyzer, visualizer, response_builder
+│   │   │   └── prompts/                 # System & human prompt templates per node
+│   │   ├── api/
+│   │   │   ├── schemas.py               # FastAPI request/response Pydantic models
+│   │   │   └── routes/                  # query, schema, session, metrics, audit, health
+│   │   ├── database/                    # connection, models, schema_inspector, seed, session_db
+│   │   ├── semantic/
+│   │   │   └── metrics.yaml             # 10 governed KPI definitions + verified SQL examples
+│   │   ├── services/
+│   │   │   ├── audit_store.py           # Immutable audit log (PostgreSQL primary, SQLite fallback)
+│   │   │   ├── chart_generator.py       # Chart spec helpers
+│   │   │   ├── conversation.py          # Per-session conversation memory
+│   │   │   ├── fast_router.py           # Sub-ms deterministic pre-LLM router
+│   │   │   ├── llm.py                   # Multi-provider LangChain factory
+│   │   │   ├── pydantic_agents.py       # PydanticAI typed planning & diagnosis contracts
+│   │   │   ├── sql_safety.py            # Recursive sqlglot AST read-only guardrail
+│   │   │   └── vector_store.py          # Qdrant index (remote or :memory: fallback)
+│   │   ├── utils/
+│   │   │   └── logging.py
+│   │   ├── config.py                    # Pydantic BaseSettings loader
+│   │   └── main.py                      # FastAPI app, CORS, lifespan seeding & warmup
+│   ├── evaluation/
+│   │   ├── dataset.json                 # 65-query e-commerce evaluation dataset
+│   │   ├── evaluate.py                  # Live-LLM accuracy evaluation harness
+│   │   └── run_guardrail_eval.py        # Deterministic SQL guardrail & router benchmark
+│   ├── tests/                           # Pytest unit, safety, vector store & API suites
+│   ├── Dockerfile
+│   └── requirements.txt
+├── frontend/                            # Next.js 15 + TypeScript daylight workbench UI
+│   ├── src/
+│   │   ├── app/
+│   │   │   ├── globals.css
+│   │   │   ├── icon.svg                 # Geometric database brand favicon
+│   │   │   ├── layout.tsx
+│   │   │   └── page.tsx                 # Workbench, Audit log & Architecture views
+│   │   ├── components/
+│   │   │   ├── ArchitectureView.tsx     # Live infrastructure health & graph topology
+│   │   │   ├── AuditPanel.tsx           # Persisted audit trail & trace inspector
+│   │   │   ├── DataChart.tsx            # Recharts visualizations (bar/line/pie/scatter/KPI)
+│   │   │   ├── PipelineStrip.tsx        # Live 9-node SSE execution strip & trace log
+│   │   │   └── SqlDiffView.tsx          # Charcoal SQL block, AST badge & retry diff history
+│   │   └── lib/
+│   │       ├── api.ts                   # REST & SSE stream client
+│   │       └── types.ts                 # Shared TypeScript interfaces
+│   ├── Dockerfile
+│   ├── next.config.mjs
+│   ├── package.json
+│   └── tailwind.config.ts
+├── frontend-streamlit/                  # Legacy v1 Streamlit UI (profile: streamlit)
+│   ├── components/
+│   ├── api_client.py
+│   ├── app.py
+│   ├── Dockerfile
+│   └── requirements.txt
+├── screenshots/                         # Reference screenshots
+├── .env.example                         # Environment variable template
+├── AGENTIC_WORKFLOW.md                  # Engineering workflow documentation
+├── CLAUDE.md                            # Repo map & safety invariants for coding agents
+├── docker-compose.yml                   # Local PostgreSQL 16 + Qdrant + Backend + Frontend
+└── README.md
+```
+
+---
+
 ## Verified Benchmark & Test Results
 
-All metrics below are generated from actual local execution of the deterministic suites in this repo (no API key required):
+All metrics below are generated from actual execution of the deterministic suites in this repo (live PostgreSQL tests run in Docker Compose; no LLM API key required):
 
 ### Adversarial SQL AST Guardrail & Fast-Path Router Benchmark
 Run command: `cd backend && python -m evaluation.run_guardrail_eval`
 
 | Metric | Measured Result |
 |---|---|
-| Backend pytest suite (`tests/`) | **99 passed, 7 skipped** *(live PostgreSQL tests skip cleanly offline)* |
+| Backend pytest suite (`tests/`) | **106 passed** *(with PostgreSQL running; DB tests skip cleanly offline)* |
 | Legitimate read-only SQL allowed (`SELECT`, `JOIN`, `CTE`, `UNION`, `EXCEPT`, window funcs, `FILTER`) | **12 / 12 (100.0%)** |
 | Adversarial SQL payloads blocked (write CTEs, `DROP`/`DELETE`/`UPDATE`/`INSERT`/`ALTER`/`TRUNCATE`/`GRANT`/`REVOKE`/`COPY`, stacked queries, comment smuggling, `pg_sleep`, `pg_read_file`, `lo_export`, `dblink`, `set_config`, `load_extension`, `ATTACH`, `PRAGMA`) | **28 / 28 (100.0%)** |
-| Average `sqlglot` AST validation latency | **2.031 ms / query** |
+| Average `sqlglot` AST validation latency | **0.619 ms / query** |
 | Fast-path deterministic router accuracy | **12 / 12 (100.0%)** |
-| Average fast-path router latency | **0.0074 ms / request** |
+| Average fast-path router latency | **0.0042 ms / request** |
 
 ### Live-LLM 65-Query Accuracy Evaluation
 The repository includes the full 65-query e-commerce evaluation harness (`backend/evaluation/evaluate.py`). To measure live LLM execution accuracy and self-correction recovery rate with your own provider key:
@@ -148,6 +229,20 @@ cd frontend && npm run typecheck && npm run build
 | `GET` | `/api/schema` | Live database schema & foreign-key relationships |
 | `POST` | `/api/session/upload` | Upload CSV into ephemeral per-session SQLite sandbox |
 | `GET` | `/api/health` | Health status across PostgreSQL, Qdrant, `AuditStore`, `sqlglot`, and `PydanticAI` |
+
+---
+
+## Deployment (Free Tier Architecture)
+
+The live deployment runs on a ₹0 / no-card stack:
+
+| Layer | Service | Configuration Notes |
+|---|---|---|
+| **Frontend** | **Vercel** (Hobby) | Root directory `frontend`; `NEXT_PUBLIC_API_URL` (Type: `Config`) pointing to backend URL |
+| **Backend** | **Render** (Free Docker Web Service) | Root directory `backend`; `PORT=8000`, `CORS_ORIGINS=https://agentic-sql-studio.vercel.app`, `QDRANT_ENABLED=false` |
+| **Database** | **Neon** (Free PostgreSQL) | Direct connection string using `postgresql+psycopg2://...?sslmode=require`; auto-seeded on boot |
+| **Vector Index** | **Built-in Qdrant `:memory:`** | Zero extra service; deterministic hashed embeddings index schemas, 10 KPIs & 4 SQL examples on boot |
+| **LLM Provider** | **Groq** (Free Tier) | `LLM_PROVIDER=groq`, `LLM_MODEL=openai/gpt-oss-120b` (or `qwen/qwen3.8-27b` for lower latency) |
 
 ---
 
